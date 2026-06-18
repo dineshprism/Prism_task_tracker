@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "db:seed": "node scripts/seed-mongodb.mjs"
+    "db:seed": "node scripts/seed-mongodb.mjs",
+    "db:patch-profiles": "node scripts/patch-profiles.mjs"
   },
   "engines": {
     "node": ">=20"

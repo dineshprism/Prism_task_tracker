@@ -12,6 +12,9 @@ export type UserDoc = {
   title: string | null;
   bio: string | null;
   skills: string[];
+  phone: string | null;
+  github_url: string | null;
+  linkedin_url: string | null;
   roles: AppRole[];
   created_at: Date;
   updated_at: Date;
@@ -66,18 +69,29 @@ function mongoUri(): string {
   loadEnvFile("atlas-credentials.env");
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("MONGODB_URI is not set (.env or atlas-credentials.env)");
+  if (uri.includes("/prism")) return uri.includes("?") ? uri : `${uri}?retryWrites=true&w=majority`;
   return uri.includes("?") ? uri : `${uri}/prism?retryWrites=true&w=majority`;
 }
 
 export async function getDb(): Promise<Db> {
   if (db) return db;
-  client = new MongoClient(mongoUri());
-  await client.connect();
-  db = client.db("prism");
-  await db.collection("users").createIndex({ email: 1 }, { unique: true });
-  await db.collection("teams").createIndex({ created_at: -1 });
-  await db.collection("tasks").createIndex({ position: 1 });
-  return db;
+  const { formatDbError } = await import("@/server/db-errors");
+  try {
+    client = new MongoClient(mongoUri(), {
+      serverSelectionTimeoutMS: 10_000,
+      connectTimeoutMS: 10_000,
+    });
+    await client.connect();
+    db = client.db("prism");
+    await db.collection("users").createIndex({ email: 1 }, { unique: true });
+    await db.collection("teams").createIndex({ created_at: -1 });
+    await db.collection("tasks").createIndex({ position: 1 });
+    return db;
+  } catch (err) {
+    client = null;
+    db = null;
+    throw new Error(formatDbError(err));
+  }
 }
 
 export async function users(): Promise<Collection<UserDoc>> {

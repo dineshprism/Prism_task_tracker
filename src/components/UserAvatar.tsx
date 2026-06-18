@@ -6,7 +6,7 @@ interface Props {
   userId?: string | null;
   name?: string | null;
   avatarUrl?: string | null;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;
   ring?: boolean;
 }
@@ -16,6 +16,7 @@ const sizes = {
   sm: "h-8 w-8 text-xs",
   md: "h-10 w-10 text-sm",
   lg: "h-16 w-16 text-lg",
+  xl: "h-28 w-28 text-2xl",
 };
 
 export function UserAvatar({ userId, name, avatarUrl, size = "sm", className, ring }: Props) {

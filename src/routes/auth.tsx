@@ -45,7 +45,13 @@ function AuthPage() {
       toast.success(mode === "signup" ? "Account created — welcome!" : "Signed in");
       navigate({ to: "/dashboard", replace: true });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Authentication failed");
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "Authentication failed";
+      toast.error(message);
     } finally {
       setLoading(false);
     }

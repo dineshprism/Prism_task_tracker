@@ -2,13 +2,23 @@ export type TaskStatus = "unassigned" | "in_progress" | "in_review" | "completed
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type AppRole = "admin" | "prism" | "intern";
 
+export const ROLE_LABELS: Record<AppRole, string> = {
+  admin: "Admin",
+  prism: "Prism Team",
+  intern: "Intern",
+};
+
 export interface Profile {
   id: string;
   full_name: string;
+  email: string;
   avatar_url: string | null;
   title: string | null;
   bio: string | null;
   skills: string[];
+  phone: string | null;
+  github_url: string | null;
+  linkedin_url: string | null;
 }
 
 export interface Team {

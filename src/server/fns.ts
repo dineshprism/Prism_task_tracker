@@ -9,6 +9,16 @@ import type { AppRole, TaskPriority, TaskStatus } from "@/lib/types";
 
 export type AuthUser = { id: string; email: string };
 
+export const healthFn = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const count = await (await users()).countDocuments();
+    return { ok: true as const, users: count };
+  } catch (err) {
+    const { formatDbError } = await import("@/server/db-errors");
+    return { ok: false as const, error: formatDbError(err) };
+  }
+});
+
 export const signUpFn = createServerFn({ method: "POST" })
   .validator((d: { email: string; password: string; fullName: string }) => d)
   .handler(async ({ data }) => {
@@ -28,6 +38,9 @@ export const signUpFn = createServerFn({ method: "POST" })
       title: null,
       bio: null,
       skills: [],
+      phone: null,
+      github_url: null,
+      linkedin_url: null,
       roles: ["intern"],
       created_at: now,
       updated_at: now,
@@ -40,19 +53,24 @@ export const signUpFn = createServerFn({ method: "POST" })
 export const signInFn = createServerFn({ method: "POST" })
   .validator((d: { email: string; password: string }) => d)
   .handler(async ({ data }) => {
-    const email = normalizeEmail(data.email);
-    const col = await users();
-    let u = await col.findOne({ email });
-    if (!u) {
-      // Legacy seeds stored mixed-case domains (e.g. admin@Prism.app)
-      const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      u = await col.findOne({ email: { $regex: new RegExp(`^${escaped}$`, "i") } });
+    try {
+      const email = normalizeEmail(data.email);
+      const col = await users();
+      let u = await col.findOne({ email });
+      if (!u) {
+        const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        u = await col.findOne({ email: { $regex: new RegExp(`^${escaped}$`, "i") } });
+      }
+      if (!u || !(await bcrypt.compare(data.password, u.password_hash))) {
+        throw new Error("Invalid email or password");
+      }
+      const token = signToken({ sub: u._id, email: u.email });
+      return { token, user: { id: u._id, email: u.email } as AuthUser, roles: u.roles };
+    } catch (err) {
+      if (err instanceof Error && err.message === "Invalid email or password") throw err;
+      const { formatDbError } = await import("@/server/db-errors");
+      throw new Error(formatDbError(err));
     }
-    if (!u || !(await bcrypt.compare(data.password, u.password_hash))) {
-      throw new Error("Invalid email or password");
-    }
-    const token = signToken({ sub: u._id, email: u.email });
-    return { token, user: { id: u._id, email: u.email } as AuthUser, roles: u.roles };
   });
 
 export const getSessionFn = createServerFn({ method: "GET" })
@@ -247,6 +265,9 @@ export const updateProfileFn = createServerFn({ method: "POST" })
       bio?: string | null;
       avatarUrl?: string | null;
       skills: string[];
+      phone?: string | null;
+      githubUrl?: string | null;
+      linkedinUrl?: string | null;
     }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -259,6 +280,9 @@ export const updateProfileFn = createServerFn({ method: "POST" })
           bio: data.bio?.trim() || null,
           avatar_url: data.avatarUrl?.trim() || null,
           skills: data.skills,
+          phone: data.phone?.trim() || null,
+          github_url: data.githubUrl?.trim() || null,
+          linkedin_url: data.linkedinUrl?.trim() || null,
           updated_at: new Date(),
         },
       },

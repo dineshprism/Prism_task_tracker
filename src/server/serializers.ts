@@ -6,10 +6,14 @@ export function userToProfile(u: UserDoc): Profile {
   return {
     id: u._id,
     full_name: u.full_name,
+    email: u.email,
     avatar_url: u.avatar_url,
     title: u.title,
     bio: u.bio,
-    skills: u.skills,
+    skills: u.skills ?? [],
+    phone: u.phone ?? null,
+    github_url: u.github_url ?? null,
+    linkedin_url: u.linkedin_url ?? null,
   };
 }
 

@@ -31,15 +31,15 @@ const connectionString = uri.includes("?") ? uri : `${uri}/prism?retryWrites=tru
 const DEMO_PASSWORD = "Password123!";
 
 const usersData = [
-  { email: "admin@prism.app", name: "Aarav Kapoor", role: "admin", title: "Founder & CEO", skills: ["Leadership", "Strategy", "Product"] },
-  { email: "priya@prism.app", name: "Priya Iyer", role: "prism", title: "Design Lead", skills: ["Figma", "Branding", "UX Research"] },
-  { email: "rahul@prism.app", name: "Rahul Mehta", role: "prism", title: "Senior Engineer", skills: ["React", "TypeScript", "Postgres"] },
-  { email: "ananya@prism.app", name: "Ananya Rao", role: "prism", title: "Product Manager", skills: ["Roadmapping", "Analytics", "User Interviews"] },
-  { email: "vikram@prism.app", name: "Vikram Singh", role: "prism", title: "DevOps Engineer", skills: ["AWS", "CI/CD", "Kubernetes"] },
-  { email: "intern.neha@prism.app", name: "Neha Joshi", role: "intern", title: "Frontend Intern", skills: ["React", "Tailwind", "HTML"] },
-  { email: "intern.arjun@prism.app", name: "Arjun Verma", role: "intern", title: "Backend Intern", skills: ["Node.js", "SQL", "REST APIs"] },
-  { email: "intern.sara@prism.app", name: "Sara Khan", role: "intern", title: "Design Intern", skills: ["Figma", "Illustration", "Prototyping"] },
-  { email: "intern.kabir@prism.app", name: "Kabir Nair", role: "intern", title: "Marketing Intern", skills: ["Copywriting", "SEO", "Social Media"] },
+  { email: "admin@prism.app", name: "Aarav Kapoor", role: "admin", title: "Founder & CEO", skills: ["Leadership", "Strategy", "Product"], phone: "+91 98765 43210", github: "https://github.com/aarav-kapoor", linkedin: "https://linkedin.com/in/aarav-kapoor" },
+  { email: "priya@prism.app", name: "Priya Iyer", role: "prism", title: "Design Lead", skills: ["Figma", "Branding", "UX Research"], phone: "+91 98765 43211", github: "https://github.com/priya-iyer", linkedin: "https://linkedin.com/in/priya-iyer" },
+  { email: "rahul@prism.app", name: "Rahul Mehta", role: "prism", title: "Senior Engineer", skills: ["React", "TypeScript", "Postgres"], phone: "+91 98765 43212", github: "https://github.com/rahul-mehta", linkedin: "https://linkedin.com/in/rahul-mehta" },
+  { email: "ananya@prism.app", name: "Ananya Rao", role: "prism", title: "Product Manager", skills: ["Roadmapping", "Analytics", "User Interviews"], phone: "+91 98765 43213", github: "https://github.com/ananya-rao", linkedin: "https://linkedin.com/in/ananya-rao" },
+  { email: "vikram@prism.app", name: "Vikram Singh", role: "prism", title: "DevOps Engineer", skills: ["AWS", "CI/CD", "Kubernetes"], phone: "+91 98765 43214", github: "https://github.com/vikram-singh", linkedin: "https://linkedin.com/in/vikram-singh" },
+  { email: "intern.neha@prism.app", name: "Neha Joshi", role: "intern", title: "Frontend Intern", skills: ["React", "Tailwind", "HTML"], phone: "+91 98765 43215", github: "https://github.com/neha-joshi", linkedin: "https://linkedin.com/in/neha-joshi" },
+  { email: "intern.arjun@prism.app", name: "Arjun Verma", role: "intern", title: "Backend Intern", skills: ["Node.js", "SQL", "REST APIs"], phone: "+91 98765 43216", github: "https://github.com/arjun-verma", linkedin: "https://linkedin.com/in/arjun-verma" },
+  { email: "intern.sara@prism.app", name: "Sara Khan", role: "intern", title: "Design Intern", skills: ["Figma", "Illustration", "Prototyping"], phone: "+91 98765 43217", github: "https://github.com/sara-khan", linkedin: "https://linkedin.com/in/sara-khan" },
+  { email: "intern.kabir@prism.app", name: "Kabir Nair", role: "intern", title: "Marketing Intern", skills: ["Copywriting", "SEO", "Social Media"], phone: "+91 98765 43218", github: "https://github.com/kabir-nair", linkedin: "https://linkedin.com/in/kabir-nair" },
 ];
 
 async function main() {
@@ -78,6 +78,9 @@ async function main() {
       title: u.title,
       bio: `Member of the Prism team — ${u.title}`,
       skills: u.skills,
+      phone: u.phone ?? null,
+      github_url: u.github ?? null,
+      linkedin_url: u.linkedin ?? null,
       roles: [u.role],
       created_at: now,
       updated_at: now,
