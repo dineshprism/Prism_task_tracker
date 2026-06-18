@@ -17,9 +17,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MultiAssignPicker } from "@/components/MultiAssignPicker";
 import { Clock, Loader2, Pencil } from "lucide-react";
 import { format } from "date-fns";
-import { supabase } from "@/integrations/supabase/client";
+import { updateTaskFn } from "@/server/fns";
 import { toast } from "sonner";
 import type { Profile, Task, TaskPriority, TaskStatus, Team } from "@/lib/types";
 import { STATUS_COLUMNS } from "@/lib/types";
@@ -38,8 +39,8 @@ type TaskForm = {
   description: string;
   status: TaskStatus;
   priority: TaskPriority;
-  team_id: string;
-  assignee_id: string;
+  team_ids: string[];
+  assignee_ids: string[];
   due_date: string;
 };
 
@@ -49,8 +50,8 @@ function toForm(task: Task): TaskForm {
     description: task.description ?? "",
     status: task.status,
     priority: task.priority,
-    team_id: task.team_id ?? "none",
-    assignee_id: task.assignee_id ?? "none",
+    team_ids: task.team_ids ?? [],
+    assignee_ids: task.assignee_ids ?? [],
     due_date: task.due_date ? task.due_date.slice(0, 10) : "",
   };
 }
@@ -88,29 +89,27 @@ export function TaskDetailDialog({
     }
 
     setLoading(true);
-    const { error } = await supabase
-      .from("tasks")
-      .update({
-        title,
-        description: form.description.trim() || null,
-        status: form.status,
-        priority: form.priority,
-        team_id: form.team_id === "none" ? null : form.team_id,
-        assignee_id: form.assignee_id === "none" ? null : form.assignee_id,
-        due_date: form.due_date || null,
-      })
-      .eq("id", task.id);
-
-    setLoading(false);
-
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      await updateTaskFn({
+        data: {
+          id: task.id,
+          title,
+          description: form.description.trim() || null,
+          status: form.status,
+          priority: form.priority,
+          teamIds: form.team_ids,
+          assigneeIds: form.assignee_ids,
+          dueDate: form.due_date || null,
+        },
+      });
+      toast.success("Task updated");
+      onUpdated?.();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update task");
+    } finally {
+      setLoading(false);
     }
-
-    toast.success("Task updated");
-    onUpdated?.();
-    onOpenChange(false);
   };
 
   return (
@@ -196,38 +195,20 @@ export function TaskDetailDialog({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Project</Label>
-                <Select value={form.team_id} onValueChange={(v) => set("team_id", v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="No project" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No project</SelectItem>
-                    {teams.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Assignee</Label>
-                <Select value={form.assignee_id} onValueChange={(v) => set("assignee_id", v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Unassigned" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Unassigned</SelectItem>
-                    {sortedProfiles.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.full_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <MultiAssignPicker
+                label="Projects"
+                options={teams.map((t) => ({ id: t.id, label: t.name, color: t.color }))}
+                selected={form.team_ids}
+                onChange={(ids) => set("team_ids", ids)}
+                emptyMessage="No projects"
+              />
+              <MultiAssignPicker
+                label="Members"
+                options={sortedProfiles.map((p) => ({ id: p.id, label: p.full_name }))}
+                selected={form.assignee_ids}
+                onChange={(ids) => set("assignee_ids", ids)}
+                emptyMessage="No members"
+              />
             </div>
 
             <div>

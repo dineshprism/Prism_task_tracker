@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { CreateTaskDialog } from "@/components/CreateTaskDialog";
@@ -19,6 +18,7 @@ import { Search, Users, UserCircle2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Profile, Task, TaskStatus, Team, AppRole } from "@/lib/types";
+import { getBoardDataFn, updateTaskStatusFn } from "@/server/fns";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "Board — Prism" }] }),
@@ -40,28 +40,17 @@ function Dashboard() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
   const refetch = async () => {
-    const [t, p, tm, ur] = await Promise.all([
-      supabase.from("tasks").select("*").order("position"),
-      supabase.from("profiles").select("*"),
-      supabase.from("teams").select("*").order("created_at"),
-      supabase.from("user_roles").select("user_id, role"),
-    ]);
-    if (t.data) setTasks(t.data as Task[]);
-    if (p.data) setProfiles(p.data as Profile[]);
-    if (tm.data) setTeams(tm.data as Team[]);
-    if (ur.data) {
-      const map: Record<string, AppRole[]> = {};
-      for (const r of ur.data) (map[r.user_id] ??= []).push(r.role as AppRole);
-      setRolesByUser(map);
-    }
+    const data = await getBoardDataFn();
+    setTasks(data.tasks);
+    setProfiles(data.profiles);
+    setTeams(data.teams);
+    setRolesByUser(data.rolesByUser);
   };
 
-  useEffect(() => { refetch(); }, []);
   useEffect(() => {
-    const ch = supabase.channel("tasks-board")
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => refetch())
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    refetch();
+    const id = setInterval(refetch, 30_000);
+    return () => clearInterval(id);
   }, []);
 
   const profilesMap = useMemo(() => Object.fromEntries(profiles.map((p) => [p.id, p])), [profiles]);
@@ -74,12 +63,13 @@ function Dashboard() {
 
   const filteredTasks = useMemo(() => tasks.filter((t) => {
     if (q && !t.title.toLowerCase().includes(q.toLowerCase())) return false;
-    if (teamFilter !== "all" && t.team_id !== teamFilter) return false;
-    if (memberFilter !== "all" && t.assignee_id !== memberFilter) return false;
+    if (teamFilter !== "all" && !t.team_ids.includes(teamFilter)) return false;
+    if (memberFilter !== "all" && !t.assignee_ids.includes(memberFilter)) return false;
     if (roleFilter !== "all") {
-      if (!t.assignee_id) return false;
-      const r = rolesByUser[t.assignee_id] ?? [];
-      if (!r.includes(roleFilter as AppRole)) return false;
+      const hasMatchingRole = t.assignee_ids.some((id) =>
+        (rolesByUser[id] ?? []).includes(roleFilter as AppRole),
+      );
+      if (!hasMatchingRole) return false;
     }
     return true;
   }), [tasks, q, teamFilter, memberFilter, roleFilter, rolesByUser]);
@@ -93,8 +83,12 @@ function Dashboard() {
     const task = tasks.find((t) => t.id === taskId);
     if (!task || task.status === overId) return;
     setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: overId } : t)));
-    const { error } = await supabase.from("tasks").update({ status: overId }).eq("id", taskId);
-    if (error) { toast.error("Failed to move task"); refetch(); }
+    try {
+      await updateTaskStatusFn({ data: { id: taskId, status: overId } });
+    } catch {
+      toast.error("Failed to move task");
+      refetch();
+    }
   };
 
   const stats = useMemo(() => {

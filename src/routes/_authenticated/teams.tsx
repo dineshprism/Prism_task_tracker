@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +13,7 @@ import { toast } from "sonner";
 import { UserAvatar } from "@/components/UserAvatar";
 import { CreateTaskDialog } from "@/components/CreateTaskDialog";
 import type { Profile, Team, Task } from "@/lib/types";
+import { addTeamMemberFn, createTeamFn, getTeamsPageFn } from "@/server/fns";
 
 export const Route = createFileRoute("/_authenticated/teams")({
   head: () => ({ meta: [{ title: "Teams — Prism" }] }),
@@ -31,16 +31,11 @@ function TeamsPage() {
   const [loading, setLoading] = useState(true);
 
   const refetch = async () => {
-    const [t, p, m, tk] = await Promise.all([
-      supabase.from("teams").select("*").order("created_at", { ascending: false }),
-      supabase.from("profiles").select("*"),
-      supabase.from("team_members").select("team_id, user_id"),
-      supabase.from("tasks").select("*"),
-    ]);
-    if (t.data) setTeams(t.data as Team[]);
-    if (p.data) setProfiles(p.data as Profile[]);
-    if (m.data) setMembers(m.data);
-    if (tk.data) setTasks(tk.data as Task[]);
+    const data = await getTeamsPageFn();
+    setTeams(data.teams);
+    setProfiles(data.profiles);
+    setMembers(data.members);
+    setTasks(data.tasks);
     setLoading(false);
   };
   useEffect(() => { refetch(); }, []);
@@ -66,7 +61,7 @@ function TeamsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
           {teams.map((team) => {
             const teamMembers = members.filter((m) => m.team_id === team.id).map((m) => profiles.find((p) => p.id === m.user_id)).filter(Boolean) as Profile[];
-            const teamTasks = tasks.filter((t) => t.team_id === team.id);
+            const teamTasks = tasks.filter((t) => t.team_ids.includes(team.id));
             const completed = teamTasks.filter((t) => t.status === "completed").length;
             const pct = teamTasks.length ? Math.round((completed / teamTasks.length) * 100) : 0;
 
@@ -110,7 +105,7 @@ function TeamsPage() {
                       <CreateTaskDialog
                         teams={teams}
                         profiles={profiles}
-                        defaultTeamId={team.id}
+                        defaultTeamIds={[team.id]}
                         onCreated={refetch}
                         trigger={<Button size="sm" variant="ghost" className="h-8"><Plus className="h-3.5 w-3.5 mr-1" />Task</Button>}
                       />
@@ -137,19 +132,22 @@ function CreateTeamDialog({ onCreated }: { onCreated: () => void }) {
     if (!user) return;
     const f = new FormData(e.currentTarget);
     setLoading(true);
-    const { data, error } = await supabase.from("teams").insert({
-      name: String(f.get("name")),
-      description: String(f.get("description") ?? "") || null,
-      color,
-      created_by: user.id,
-    }).select().single();
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    // auto-add creator as member
-    if (data) await supabase.from("team_members").insert({ team_id: data.id, user_id: user.id });
-    setLoading(false);
-    setOpen(false);
-    toast.success("Team created");
-    onCreated();
+    try {
+      await createTeamFn({
+        data: {
+          name: String(f.get("name")),
+          description: String(f.get("description") ?? "") || null,
+          color,
+        },
+      });
+      setOpen(false);
+      toast.success("Team created");
+      onCreated();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create team");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -184,10 +182,13 @@ function AddMemberPopover({ team, profiles, currentMemberIds, onAdded }: { team:
   const available = profiles.filter((p) => !currentMemberIds.includes(p.id));
 
   const add = async (userId: string) => {
-    const { error } = await supabase.from("team_members").insert({ team_id: team.id, user_id: userId });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Member added");
-    onAdded();
+    try {
+      await addTeamMemberFn({ data: { teamId: team.id, userId } });
+      toast.success("Member added");
+      onAdded();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add member");
+    }
   };
 
   return (

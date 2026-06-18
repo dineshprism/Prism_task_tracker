@@ -26,8 +26,12 @@ export interface Task {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  /** @deprecated use team_ids */
   team_id: string | null;
+  /** @deprecated use assignee_ids */
   assignee_id: string | null;
+  team_ids: string[];
+  assignee_ids: string[];
   created_by: string | null;
   due_date: string | null;
   position: number;

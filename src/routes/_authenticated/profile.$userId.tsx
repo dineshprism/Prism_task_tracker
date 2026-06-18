@@ -1,6 +1,5 @@
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +11,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Loader2, Pencil, Save, X, Briefcase, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { Profile, Task, Team, AppRole } from "@/lib/types";
+import { getProfilePageFn, updateProfileFn } from "@/server/fns";
 
 export const Route = createFileRoute("/_authenticated/profile/$userId")({
   head: () => ({ meta: [{ title: "Profile — Prism" }] }),
@@ -31,16 +31,11 @@ function ProfilePage() {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const [p, r, t, tm] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-      supabase.from("user_roles").select("role").eq("user_id", userId),
-      supabase.from("tasks").select("*").eq("assignee_id", userId),
-      supabase.from("team_members").select("teams(*)").eq("user_id", userId),
-    ]);
-    if (p.data) setProfile(p.data as Profile);
-    if (r.data) setRoles(r.data.map((x) => x.role as AppRole));
-    if (t.data) setTasks(t.data as Task[]);
-    if (tm.data) setTeams(tm.data.flatMap((x) => (x.teams ? [x.teams as Team] : [])));
+    const data = await getProfilePageFn({ data: { userId } });
+    setProfile(data.profile);
+    setRoles(data.roles);
+    setTasks(data.tasks);
+    setTeams(data.teams);
   };
   useEffect(() => { load(); }, [userId]);
 
@@ -49,18 +44,24 @@ function ProfilePage() {
     if (!profile) return;
     const f = new FormData(e.currentTarget);
     setSaving(true);
-    const { error } = await supabase.from("profiles").update({
-      full_name: String(f.get("full_name")),
-      title: String(f.get("title") ?? "") || null,
-      bio: String(f.get("bio") ?? "") || null,
-      avatar_url: String(f.get("avatar_url") ?? "") || null,
-      skills: String(f.get("skills") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    }).eq("id", profile.id);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Profile saved");
-    setEditing(false);
-    load();
+    try {
+      await updateProfileFn({
+        data: {
+          fullName: String(f.get("full_name")),
+          title: String(f.get("title") ?? "") || null,
+          bio: String(f.get("bio") ?? "") || null,
+          avatarUrl: String(f.get("avatar_url") ?? "") || null,
+          skills: String(f.get("skills") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+        },
+      });
+      toast.success("Profile saved");
+      setEditing(false);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save profile");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!profile) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;

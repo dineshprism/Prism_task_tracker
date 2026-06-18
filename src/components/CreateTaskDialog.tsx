@@ -1,28 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MultiAssignPicker } from "@/components/MultiAssignPicker";
 import { Plus, Loader2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { createTaskFn } from "@/server/fns";
 import { toast } from "sonner";
 import type { Profile, Team, TaskPriority, TaskStatus } from "@/lib/types";
 
 interface Props {
   teams: Team[];
   profiles: Profile[];
-  defaultTeamId?: string | null;
+  defaultTeamIds?: string[];
   onCreated?: () => void;
   trigger?: React.ReactNode;
 }
 
-export function CreateTaskDialog({ teams, profiles, defaultTeamId, onCreated, trigger }: Props) {
+export function CreateTaskDialog({ teams, profiles, defaultTeamIds, onCreated, trigger }: Props) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [teamIds, setTeamIds] = useState<string[]>(defaultTeamIds ?? []);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [status, setStatus] = useState<TaskStatus>("unassigned");
+  const [priority, setPriority] = useState<TaskPriority>("medium");
+
+  useEffect(() => {
+    if (open) {
+      setTeamIds(defaultTeamIds ?? []);
+      setAssigneeIds([]);
+      setStatus("unassigned");
+      setPriority("medium");
+    }
+  }, [open, defaultTeamIds]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -31,26 +45,30 @@ export function CreateTaskDialog({ teams, profiles, defaultTeamId, onCreated, tr
     const title = String(f.get("title") ?? "").trim();
     if (!title) return;
     setLoading(true);
-    const teamRaw = (f.get("team_id") as string) || "";
-    const assigneeRaw = (f.get("assignee_id") as string) || "";
     const dueRaw = (f.get("due_date") as string) || "";
-    const payload = {
-      title,
-      description: String(f.get("description") ?? "") || null,
-      status: (f.get("status") as TaskStatus) || "unassigned",
-      priority: (f.get("priority") as TaskPriority) || "medium",
-      team_id: teamRaw && teamRaw !== "none" ? teamRaw : null,
-      assignee_id: assigneeRaw && assigneeRaw !== "none" ? assigneeRaw : null,
-      due_date: dueRaw || null,
-      created_by: user.id,
-    };
-    const { error } = await supabase.from("tasks").insert(payload);
-    setLoading(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Task created");
-    setOpen(false);
-    onCreated?.();
+    try {
+      await createTaskFn({
+        data: {
+          title,
+          description: String(f.get("description") ?? "") || null,
+          status,
+          priority,
+          teamIds,
+          assigneeIds,
+          dueDate: dueRaw || null,
+        },
+      });
+      toast.success("Task created");
+      setOpen(false);
+      onCreated?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create task");
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const sortedProfiles = [...profiles].sort((a, b) => a.full_name.localeCompare(b.full_name));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -67,7 +85,7 @@ export function CreateTaskDialog({ teams, profiles, defaultTeamId, onCreated, tr
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Status</Label>
-              <Select name="status" defaultValue="unassigned">
+              <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
@@ -79,7 +97,7 @@ export function CreateTaskDialog({ teams, profiles, defaultTeamId, onCreated, tr
             </div>
             <div>
               <Label>Priority</Label>
-              <Select name="priority" defaultValue="medium">
+              <Select value={priority} onValueChange={(v) => setPriority(v as TaskPriority)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">Low</SelectItem>
@@ -91,26 +109,20 @@ export function CreateTaskDialog({ teams, profiles, defaultTeamId, onCreated, tr
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Team</Label>
-              <Select name="team_id" defaultValue={defaultTeamId ?? "none"}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No team</SelectItem>
-                  {teams.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label>Assignee</Label>
-              <Select name="assignee_id" defaultValue="none">
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Unassigned</SelectItem>
-                  {profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <MultiAssignPicker
+              label="Teams"
+              options={teams.map((t) => ({ id: t.id, label: t.name, color: t.color }))}
+              selected={teamIds}
+              onChange={setTeamIds}
+              emptyMessage="No teams yet"
+            />
+            <MultiAssignPicker
+              label="Members"
+              options={sortedProfiles.map((p) => ({ id: p.id, label: p.full_name }))}
+              selected={assigneeIds}
+              onChange={setAssigneeIds}
+              emptyMessage="No members"
+            />
           </div>
           <div><Label>Due date</Label><Input name="due_date" type="date" /></div>
           <DialogFooter>

@@ -144,8 +144,8 @@ function Column({
               task={t}
               index={i}
               theme={theme}
-              assignee={t.assignee_id ? profiles[t.assignee_id] : undefined}
-              team={t.team_id ? teams[t.team_id] : undefined}
+              assignees={(t.assignee_ids ?? []).map((id) => profiles[id]).filter(Boolean)}
+              taskTeams={(t.team_ids ?? []).map((id) => teams[id]).filter(Boolean)}
               onClick={() => onTaskClick?.(t)}
             />
           ))}
@@ -159,15 +159,15 @@ function TaskCard({
   task,
   index,
   theme,
-  assignee,
-  team,
+  assignees,
+  taskTeams,
   onClick,
 }: {
   task: Task;
   index: number;
   theme: ColumnTheme;
-  assignee?: Profile;
-  team?: Team;
+  assignees: Profile[];
+  taskTeams: Team[];
   onClick?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
@@ -195,7 +195,8 @@ function TaskCard({
     : undefined;
 
   const prio = PRIORITY_META[task.priority];
-  const teamColor = team?.color ?? theme.accent;
+  const primaryTeam = taskTeams[0];
+  const teamColor = primaryTeam?.color ?? theme.accent;
   const { accent, header, card, border, surface } = theme;
 
   return (
@@ -239,29 +240,43 @@ function TaskCard({
 
         <div className="relative pl-3.5 pr-3 py-3">
           <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-              {team && (
+            <div className="flex items-center gap-1 min-w-0 flex-1 flex-wrap">
+              {taskTeams.slice(0, 2).map((team) => (
                 <span
-                  className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded truncate max-w-[120px]"
+                  key={team.id}
+                  className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded truncate max-w-[100px]"
                   style={{
-                    backgroundColor: `${teamColor}14`,
-                    color: teamColor,
-                    border: `1px solid ${teamColor}33`,
+                    backgroundColor: `${team.color}14`,
+                    color: team.color,
+                    border: `1px solid ${team.color}33`,
                   }}
                 >
-                  <span className="h-1 w-1 rounded-full shrink-0" style={{ background: teamColor }} />
+                  <span className="h-1 w-1 rounded-full shrink-0" style={{ background: team.color }} />
                   {team.name}
                 </span>
+              ))}
+              {taskTeams.length > 2 && (
+                <span className="text-[9px] font-bold text-muted-foreground">+{taskTeams.length - 2}</span>
               )}
             </div>
-            {assignee && (
-              <UserAvatar
-                userId={assignee.id}
-                name={assignee.full_name}
-                avatarUrl={assignee.avatar_url}
-                size="xs"
-                ring
-              />
+            {assignees.length > 0 && (
+              <div className="flex -space-x-1.5 shrink-0">
+                {assignees.slice(0, 3).map((a) => (
+                  <UserAvatar
+                    key={a.id}
+                    userId={a.id}
+                    name={a.full_name}
+                    avatarUrl={a.avatar_url}
+                    size="xs"
+                    ring
+                  />
+                ))}
+                {assignees.length > 3 && (
+                  <div className="h-6 w-6 rounded-full bg-muted text-[9px] flex items-center justify-center font-semibold ring-2 ring-background">
+                    +{assignees.length - 3}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

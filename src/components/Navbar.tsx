@@ -5,7 +5,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { getNavbarProfileFn } from "@/server/fns";
 
 export function Navbar() {
   const { user, signOut, roles } = useAuth();
@@ -13,7 +13,7 @@ export function Navbar() {
 
   useEffect(() => {
     if (!user) return;
-    supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).maybeSingle().then(({ data }) => {
+    getNavbarProfileFn().then((data) => {
       if (data) setProfile(data);
     });
   }, [user?.id]);

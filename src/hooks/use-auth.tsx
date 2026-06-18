@@ -1,13 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
 import { useRouter } from "@tanstack/react-router";
-
-type AppRole = "admin" | "prism" | "intern";
+import { clearToken, getToken, setToken } from "@/lib/auth-storage";
+import { getSessionFn } from "@/server/fns";
+import type { AppRole } from "@/lib/types";
+import type { AuthUser } from "@/server/fns";
 
 interface AuthCtx {
-  user: User | null;
-  session: Session | null;
+  user: AuthUser | null;
   roles: AppRole[];
   loading: boolean;
   signOut: () => Promise<void>;
@@ -16,39 +15,42 @@ interface AuthCtx {
 const AuthContext = createContext<AuthCtx | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-        router.invalidate();
-      }
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+  const refresh = async () => {
+    if (!getToken()) {
+      setUser(null);
+      setRoles([]);
       setLoading(false);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [router]);
+      return;
+    }
+    const session = await getSessionFn();
+    if (!session) {
+      clearToken();
+      setUser(null);
+      setRoles([]);
+    } else {
+      setUser(session.user);
+      setRoles(session.roles);
+    }
+    setLoading(false);
+  };
 
   useEffect(() => {
-    if (!session?.user) { setRoles([]); return; }
-    supabase.from("user_roles").select("role").eq("user_id", session.user.id).then(({ data }) => {
-      setRoles((data ?? []).map((r) => r.role as AppRole));
-    });
-  }, [session?.user?.id]);
+    refresh();
+  }, []);
 
   const value: AuthCtx = {
-    user: session?.user ?? null,
-    session,
+    user,
     roles,
     loading,
     signOut: async () => {
-      await supabase.auth.signOut();
+      clearToken();
+      setUser(null);
+      setRoles([]);
       router.navigate({ to: "/auth", replace: true });
     },
   };
@@ -61,3 +63,5 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }
+
+export { setToken };

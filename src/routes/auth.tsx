@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AppLogo } from "@/components/AppLogo";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { getToken, setToken } from "@/lib/auth-storage";
+import { getSessionFn, signInFn, signUpFn } from "@/server/fns";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -21,9 +22,11 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard", replace: true });
-    });
+    if (getToken()) {
+      getSessionFn().then((s) => {
+        if (s) navigate({ to: "/dashboard", replace: true });
+      });
+    }
   }, [navigate]);
 
   const handleEmail = async (mode: "signin" | "signup", e: React.FormEvent<HTMLFormElement>) => {
@@ -34,21 +37,12 @@ function AuthPage() {
     const fullName = String(form.get("name") ?? "");
     setLoading(true);
     try {
-      if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: fullName },
-            emailRedirectTo: `${window.location.origin}/dashboard`,
-          },
-        });
-        if (error) throw error;
-        toast.success("Account created — welcome!");
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
+      const result =
+        mode === "signup"
+          ? await signUpFn({ data: { email, password, fullName } })
+          : await signInFn({ data: { email, password } });
+      setToken(result.token);
+      toast.success(mode === "signup" ? "Account created — welcome!" : "Signed in");
       navigate({ to: "/dashboard", replace: true });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Authentication failed");
@@ -132,13 +126,13 @@ function AuthPage() {
           </p>
           <ul className="space-y-0.5 text-muted-foreground font-mono text-[11px]">
             <li>
-              <span className="text-magenta">admin</span> · admin@Prism.app
+              <span className="text-magenta">admin</span> · admin@prism.app
             </li>
             <li>
-              <span className="text-primary">prism</span> · priya@Prism.app · rahul@Prism.app
+              <span className="text-primary">prism</span> · priya@prism.app · rahul@prism.app
             </li>
             <li>
-              <span className="text-cyan">intern</span> · intern.neha@Prism.app · intern.sara@Prism.app
+              <span className="text-cyan">intern</span> · intern.neha@prism.app · intern.sara@prism.app
             </li>
           </ul>
         </div>
